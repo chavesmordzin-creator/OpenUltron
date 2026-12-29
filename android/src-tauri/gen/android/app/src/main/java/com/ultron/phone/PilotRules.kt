@@ -32,11 +32,12 @@ object PilotRules {
 
     private val OPEN = Regex("""^\W*(?:please |can you |could you )?(?:open|launch|start)(?: up)?(?: the| my)? (.+)$""", RegexOption.IGNORE_CASE)
     private val OPEN_HI = Regex("""^\W*(.+?)(?: app)? (?:kholo|khol do|kholiye|open karo|open kar do|खोलो|खोल दो|खोलिए)(.*)$""", RegexOption.IGNORE_CASE)
-    private val NEXT = Regex("""^(?: app)?(?:\W*$|,? (?:and|then|aur|phir|और|फिर) |, )""", RegexOption.IGNORE_CASE)
+    private val OPEN_PT = Regex("""^\W*(?:por favor,? )?(?:abra|abrir|abre|inicie|iniciar|execute)(?: o| a| meu| minha)? (.+)$""", RegexOption.IGNORE_CASE)
+    private val NEXT = Regex("""^(?: app)?(?:\W*$|,? (?:and|then|aur|phir|और|फिर|e|depois|então) |, )""", RegexOption.IGNORE_CASE)
 
     /** "Open Instagram and ...": the app of [apps] to open before any AI is asked, or null when it isn't that plain. */
     fun firstApp(request: String, apps: List<String>): String? {
-        val said = OPEN.find(request.trim())?.groupValues?.get(1) ?: OPEN_HI.find(request.trim())?.let { it.groupValues[1] + it.groupValues[2] } ?: return null
+        val said = OPEN.find(request.trim())?.groupValues?.get(1) ?: OPEN_PT.find(request.trim())?.groupValues?.get(1) ?: OPEN_HI.find(request.trim())?.let { it.groupValues[1] + it.groupValues[2] } ?: return null
         return apps.filter { said.startsWith(it, ignoreCase = true) && NEXT.containsMatchIn(said.substring(it.length)) }.maxByOrNull { it.length }
     }
 
@@ -166,16 +167,19 @@ press enter"""
         }
     }
 
-    // ponytail: English and Hindi words; a button's own code name (send_button) covers many other languages.
+    // ponytail: English, Hindi and Portuguese words; a button's own code name (send_button) covers many other languages.
     private val RISKY = Regex(
         """\b(delete|remove|erase|clear all|format|uninstall|install|update|send|post|publish|submit|reply|share|tweet|forward|buy|pay|purchase|""" +
             """order|checkout|check out|subscribe|unsubscribe|donate|book|transfer|withdraw|deposit|confirm|accept|agree|allow|grant|""" +
-            """approve|call|dial|block|report|reset|sign out|log ?out|turn off|disable|power off|restart)\b|भेज|हटा|मिटा|खरीद|भुगतान|कॉल""",
+            """approve|call|dial|block|report|reset|sign out|log ?out|turn off|disable|power off|restart|""" +
+            """excluir|apagar|remover|formatar|desinstalar|instalar|atualizar|enviar|publicar|postar|responder|compartilhar|encaminhar|comprar|pagar|""" +
+            """finalizar compra|assinar|cancelar assinatura|doar|reservar|transferir|sacar|depositar|confirmar|aceitar|permitir|autorizar|aprovar|""" +
+            """ligar para|fazer ligação|bloquear|denunciar|redefinir|encerrar sessão|sair da conta|desativar|reiniciar)\b|भेज|हटा|मिटा|खरीद|भुगतान|कॉल""",
         RegexOption.IGNORE_CASE,
     )
 
     // "Try 2 months for ₹0", "Start free trial": they sign you up, and it costs money later.
-    private val TRIAL = Regex("""\bfree trial\b|^\s*(try|get|start)\b.{0,25}(\bfree\b|\btrial\b|[₹$€£]\s?\d)""", RegexOption.IGNORE_CASE)
+    private val TRIAL = Regex("""\bfree trial\b|^\s*(try|get|start)\b.{0,25}(\bfree\b|\btrial\b|[₹$€£]\s?\d)|\b(teste grátis|teste gratuito|experimente grátis|primeiro mês grátis|grátis por \d)""", RegexOption.IGNORE_CASE)
 
     // "Like Asha's post", "Comment on Asha's post": the post is the photo, not the act of posting.
     private val THEIR_POST = Regex("""\S+['’]s (post|update)\b""", RegexOption.IGNORE_CASE)
@@ -186,19 +190,21 @@ press enter"""
      */
     fun risky(label: String, codeName: String, drafted: Boolean = false): Boolean =
         (label.isBlank() && codeName.isBlank()) || RISKY.containsMatchIn(label.replace(THEIR_POST, "")) || RISKY.containsMatchIn(words(codeName)) || TRIAL.containsMatchIn(label) ||
-            (drafted && Regex("""\bcomment\b""", RegexOption.IGNORE_CASE).containsMatchIn("$label ${words(codeName)}"))
+            (drafted && Regex("""\b(comment|comentar)\b""", RegexOption.IGNORE_CASE).containsMatchIn("$label ${words(codeName)}"))
 
     /** Enter sends in a chat, but only searches in a search box. */
     fun enterIsSafe(label: String, codeName: String): Boolean =
-        Regex("""\b(search|find|address|url|filter|web address)\b|खोज""", RegexOption.IGNORE_CASE).containsMatchIn("$label ${words(codeName)}")
+        Regex("""\b(search|find|address|url|filter|web address|pesquisar|pesquisa|buscar|busca|endereço)\b|खोज""", RegexOption.IGNORE_CASE).containsMatchIn("$label ${words(codeName)}")
 
     private fun words(codeName: String) =
         codeName.substringAfterLast('/').replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("[_.-]"), " ")
 
     private val BLOCKED = Regex(
         """bank|wallet|upi\b|\bbhim|paytm|phonepe|paisa|paypal|(^|[._ ])[gs]?pay\b|\bsbi|yono|hdfc|icici|axis\.?mobile|kotak|""" +
-            """authenticator|password|1password|bitwarden|lastpass|keepass|dashlane|proton\.?pass|coinbase|binance|metamask|crypto|""" +
-            """zerodha|kite|groww|upstox|robinhood|revolut|venmo|cash ?app|permissioncontroller|packageinstaller""",
+            """authenticator|autenticador|password|senha|1password|bitwarden|lastpass|keepass|dashlane|proton\.?pass|coinbase|binance|metamask|crypto|""" +
+            """zerodha|kite|groww|upstox|robinhood|revolut|venmo|cash ?app|permissioncontroller|packageinstaller|""" +
+            """banco|carteira|mercado ?pago|picpay|pagbank|pagseguro|nubank|itaú|itau|bradesco|santander|sicoob|sicredi|banrisul|agibank|sofisa|daycoval|""" +
+            """\b(caixa|inter|intermedium|next|neon|original|stone|cielo|getnet|iti|bmg|btg|xp|gov\.?br)\b|(^|[._ ])(bb|nu)([._ ]|$)|c6 ?bank|99pay|shopeepay|recargapay""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -206,7 +212,7 @@ press enter"""
     fun blocked(vararg names: String?): Boolean = names.any { it != null && BLOCKED.containsMatchIn(it) }
 
     private val CARD = Regex("""\b\d(?:[ -]?\d){12,18}\b""")
-    private val SECRET = Regex("""\b(otp|code|pin|passcode|password|cvv|verification)\b|कोड|ओटीपी""", RegexOption.IGNORE_CASE)
+    private val SECRET = Regex("""\b(otp|code|pin|passcode|password|cvv|verification|senha|código|codigo|verificação|verificacao|autenticação|autenticacao|token)\b|कोड|ओटीपी""", RegexOption.IGNORE_CASE)
 
     /** What the AI may see of a text: no card numbers, no one-time codes. */
     fun redact(text: String): String {

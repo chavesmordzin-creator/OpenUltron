@@ -42,6 +42,32 @@ const CLOCK = String.raw`([\d:. ]+(?:[ap]\.?m\.?)?|noon|midnight)`;
 const NAME = String.raw`([\p{L}\p{M}\p{N} .'&+-]{1,40}?)(?: app)?`;
 const PIECE = String.raw`(?:(?:the|this|my) )?(?:song|track|music|video|playback|audio)`;
 
+// Portuguese (Brazil): same actions, said the Brazilian way. Accents optional, as speech-to-text drops them.
+const WORDS_PT: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, 'três': 3, tres: 3, cinco: 5, dez: 10, quinze: 15, vinte: 20, trinta: 30 };
+const SPAN_PT = String.raw`(\d{1,4}|um|uma|dois|duas|três|tres|cinco|dez|quinze|vinte|trinta)\s*(segundos?|minutos?|horas?)`;
+const secondsPt = (n: string, unit: string) => (WORDS_PT[n.toLowerCase()] ?? Number(n)) * UNIT[unit[0].toLowerCase() === 's' ? 's' : unit[0].toLowerCase() === 'm' ? 'm' : 'h'];
+const CLOCK_PT = String.raw`(meio-dia|meia-noite|\d{1,2}(?:h\d{2}|h|:\d{2}| e meia)?(?: da (?:manhã|manha|tarde|noite))?)`;
+/** "7h30", "7 e meia", "7 da noite", "meio-dia": the next time the clock shows that. */
+export function nextClockPt(text: string, now: Date, morning = false): Date | null {
+  const t = text.trim().toLowerCase();
+  if (t === 'meio-dia') return nextClock('noon', now, morning);
+  if (t === 'meia-noite') return nextClock('midnight', now, morning);
+  const m = t.match(/^(\d{1,2})(?:h(\d{2})?|:(\d{2})|( e meia))?(?: da (manhã|manha|tarde|noite))?$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const mi = m[4] ? 30 : Number(m[2] ?? m[3] ?? 0);
+  if (h > 23 || mi > 59) return null;
+  if (m[5] === 'tarde' || m[5] === 'noite') return nextClock(`${h < 12 ? h + 12 : h}:${String(mi).padStart(2, '0')}`, now);
+  if (m[5]) return nextClock(`${h}:${String(mi).padStart(2, '0')}`, now, true);
+  return nextClock(`${h}:${String(mi).padStart(2, '0')}`, now, morning);
+}
+const PAGES_PT: Record<string, string> = {
+  '': 'main', celular: 'main', telefone: 'main', wifi: 'wifi', 'wi-fi': 'wifi', bluetooth: 'bluetooth', tela: 'display',
+  som: 'sound', volume: 'sound', bateria: 'battery', armazenamento: 'storage', apps: 'apps', aplicativos: 'apps',
+  'localização': 'location', localizacao: 'location', 'notificações': 'notifications', notificacoes: 'notifications',
+};
+const PIECE_PT = String.raw`(?:a |o )?(?:música|musica|som|áudio|audio|vídeo|video)`;
+
 const alarm = (at: Date | null, text = ''): Command | null =>
   at && { action: 'alarm', hour: at.getHours(), minute: at.getMinutes(), text: text.trim() };
 // A reminder is an alarm or timer with your words on it: the clock app rings on time, also after a restart.
@@ -52,6 +78,12 @@ function remindAt(what: string, clock: string, tomorrow: boolean, now: Date): Co
   // "tomorrow at 9" is its morning; read it from midnight.
   const from = tomorrow ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, -1) : now;
   const at = nextClock(clock, from, tomorrow);
+  if (!at) return null;
+  return at.getTime() - now.getTime() > DAY ? { action: 'toofar' } : { action: 'remindat', hour: at.getHours(), minute: at.getMinutes(), text: what.trim() };
+}
+function remindAtPt(what: string, clock: string, tomorrow: boolean, now: Date): Command | null {
+  const from = tomorrow ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, -1) : now;
+  const at = nextClockPt(clock, from, tomorrow);
   if (!at) return null;
   return at.getTime() - now.getTime() > DAY ? { action: 'toofar' } : { action: 'remindat', hour: at.getHours(), minute: at.getMinutes(), text: what.trim() };
 }
@@ -101,13 +133,52 @@ const RULES: Rule[] = [
     const on = what.match(/^(.{2,}) (?:on|in|with) (youtube|spotify)$/i);
     return what.split(/\s+/).length > 10 ? null : { action: 'playthis', text: on ? on[1] : what };
   }],
+  // Portuguese (Brazil), mirroring the English rules above action for action.
+  [`(?:pausa|pause|pausar|para|parar) ${PIECE_PT}|pausa|pause`, () => ({ action: 'pause' })],
+  [`(?:continua|continuar|retoma|retomar|despausa|despausar)(?: ${PIECE_PT})?|(?:toca|tocar|coloca) (?:uma |a )?música|(?:toca|tocar|coloca) (?:uma |a )?musica`, () => ({ action: 'play' })],
+  ['(?:toca |coloca )?(?:a )?(?:próxima|proxima) (?:música|musica|faixa)|pula (?:essa |a )?(?:música|musica|faixa)', () => ({ action: 'next' })],
+  ['(?:toca |coloca )?(?:a )?(?:música|musica|faixa) anterior|volta (?:para )?(?:a )?(?:música|musica) anterior', () => ({ action: 'previous' })],
+  ['(?:aumenta|aumentar|sobe|subir) (?:o )?(?:volume|som)|(?:diminui|diminuir|abaixa|abaixar) (?:o )?(?:volume|som)', (m) => ({ action: /aument|sobe|subir/i.test(m[0]) ? 'louder' : 'quieter' })],
+  ['(?:coloca|colocar|põe|poe|ajusta|ajustar)? ?(?:o )?volume (?:em |no |para )?(\\d{1,3})\\s*(?:%|por cento)?', (m) => (Number(m[1]) <= 100 ? { action: 'volume', number: Number(m[1]) } : null)],
+  ['(?:silencia|silenciar)(?: o (?:som|celular|telefone))?|(?:coloca|põe|poe) (?:no )?mudo|mudo|sem som', () => ({ action: 'volume', number: 0 })],
+  ['(liga|ligar|acende|acender|desliga|desligar|apaga|apagar) (?:a )?(?:lanterna|flash)|lanterna (ligada|acesa|desligada|apagada)', (m) => ({ action: 'torch', number: /^(liga|ligar|acende|acender|ligada|acesa)/i.test(m[1] ?? m[2]) ? 1 : 0 })],
+  [`(?:coloca|cria|criar|marca|marcar|põe|poe) (?:um )?(?:alarme|despertador) (?:para )?(?:às |as |a )?${CLOCK_PT}(?: (?:chamado|nomeado|para) (.{1,60}))?`, (m, now) => alarm(nextClockPt(m[1], now, true), m[2])],
+  [`me acorda(?:r)? (?:às |as |a )?${CLOCK_PT}`, (m, now) => alarm(nextClockPt(m[1], now, true), 'Acordar')],
+  [
+    `(?:(?:coloca|inicia|iniciar|começa|comeca) (?:um )?)?(?:(?:timer|temporizador|cronômetro|cronometro) (?:de )?${SPAN_PT}|${SPAN_PT} de (?:timer|temporizador))`,
+    (m) => {
+      const s = secondsPt(m[1] ?? m[3], m[2] ?? m[4]);
+      return s >= 1 && s <= 86400 ? { action: 'timer', number: s } : null;
+    },
+  ],
+  [`me lembra(?:r)? (?:em|daqui a|depois de) ${SPAN_PT} (?:de|para|que) (.{2,100})`, (m) => remindIn(m[3], secondsPt(m[1], m[2]))],
+  [`me lembra(?:r)? (?:de|para) (.{2,100}?) (?:em|daqui a|depois de) ${SPAN_PT}`, (m) => remindIn(m[1], secondsPt(m[2], m[3]))],
+  [`me lembra(?:r)? (amanhã |amanha )?(?:às |as |a )?${CLOCK_PT}( amanhã| amanha)? (?:de|para|que) (.{2,100})`, (m, now) => remindAtPt(m[4], m[2], !!(m[1] || m[3]), now)],
+  [`me lembra(?:r)? (amanhã |amanha )?(?:de|para) (.{2,100}?)( amanhã| amanha)? (?:às |as |a )?${CLOCK_PT}( amanhã| amanha)?`, (m, now) => remindAtPt(m[2], m[4], !!(m[1] || m[3] || m[5]), now)],
+  ['(?:quanta|quanto de|como (?:está|esta)) (?:a )?bateria(?: (?:tem|sobrou|restou))?|(?:qual )?(?:o )?nível (?:da|de) bateria|nivel (?:da|de) bateria|bateria (?:nível|nivel|status)', () => ({ action: 'battery' })],
+  ['(?:abre|abrir|mostra|mostrar) (?:as |a )?(?:configurações|configuracoes|ajustes)(?: (?:de|do|da) ([\\p{L}-]+))?', (m) => {
+    const page = PAGES_PT[(m[1] ?? '').toLowerCase()];
+    return page ? { action: 'settings', text: page } : null;
+  }],
+  ['(?:resumo (?:do dia|da manhã|da manha|diário|diario))', () => ({ action: 'brief', text: '' })],
+  ['(?:liga|ligar|telefona|telefonar) para (\\+?[\\d ()-]{3,20})', (m) => ({ action: 'call', text: m[1].replace(/[^\d+]/g, '') })],
+  ['(?:toca|tocar|coloca|colocar) (?!(?:um |uma |o |a )*(?:jogo|jogos|quiz|xadrez|cartas|música|musica|som|algo|alguma coisa|alarme|despertador|timer|temporizador|lembrete)$)(?!.*\\b(?:jogo|xadrez|comigo|e depois)\\b)(.{2,80})', (m) => {
+    const what = m[1].replace(/^(?:(?:a|o|uma|um) )?(?:(?:música|musica|faixa|vídeo|video) (?:chamada|chamado|de|do|da) )?/i, '').trim();
+    const on = what.match(/^(.{2,}) (?:no|na|em) (youtube|spotify)$/i);
+    return what.split(/\s+/).length > 10 ? null : { action: 'playthis', text: on ? on[1] : what };
+  }],
   // Last, and only when the phone really has such an app: "open the door" goes to the AI.
   [`(?:open|launch|start) (?:the |my )?${NAME}`, (m) => ({ action: 'open', text: m[1].trim() })],
+  [`(?:abre|abrir|inicia|iniciar|executa|executar) (?:o |a |meu |minha )?${NAME}`, (m) => {
+    const name = m[1].trim().replace(/^(?:aplicativo|app)\s+/i, '');
+    // "abre o whatsapp e manda mensagem..." is a task for Pilot/AI, not an app name.
+    return name.split(/\s+/).length > 4 || /\b(?:manda|envia|fala|diz|liga|chama)\b/i.test(name) ? null : { action: 'open', text: name };
+  }],
 ];
 
 // Not \W: that also strips Hindi letters and vowel signs.
-const FILLER = /^[^\p{L}\p{M}\p{N}+]*((hey|ok|okay)\s+)?(ultron[\s,.!]+)?((please|can you|could you)\s+)*|([\s,]+(please|ultron|sir))*[^\p{L}\p{M}\p{N}%]*$/giu;
-const ON_PHONE = /\s+(on|in) (my |the |this )?(phone|mobile)$/i;
+const FILLER = /^[^\p{L}\p{M}\p{N}+]*((hey|ok|okay|ei|oi)\s+)?(ultron[\s,.!]+)?((please|can you|could you|por favor|você pode|voce pode|pode)\s+)*|([\s,]+(please|ultron|sir|por favor|senhor))*[^\p{L}\p{M}\p{N}%]*$/giu;
+const ON_PHONE = /\s+(?:on|in) (?:my |the |this )?(?:phone|mobile)$|\s+(?:no|na) (?:meu |minha )?(?:celular|telefone)$/i;
 
 /** The command *said* is, or null when it is for the AI. *linked*: the PC does these, unless you say "on my phone". */
 export function parseCommand(said: string, linked = false, now = new Date()): Command | null {
