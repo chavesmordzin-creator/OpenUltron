@@ -37,14 +37,62 @@ it.each([
 ])('%s', (text, want) => expect(said(text)).toEqual(want));
 
 it.each([
+  ['Abre o WhatsApp.', { action: 'open', text: 'WhatsApp' }],
+  ['ei Ultron, por favor abre a câmera', { action: 'open', text: 'câmera' }],
+  ['abre o aplicativo relógio', { action: 'open', text: 'relógio' }],
+  ['abre as configurações', { action: 'settings', text: 'main' }],
+  ['abre as configurações de wi-fi', { action: 'settings', text: 'wifi' }],
+  ['abre as configuracoes de tela', { action: 'settings', text: 'display' }],
+  ['coloca um alarme para às 7h30', { action: 'alarm', hour: 7, minute: 30, text: '' }],
+  ['coloca despertador às 6 da tarde chamado academia', { action: 'alarm', hour: 18, minute: 0, text: 'academia' }],
+  ['me acorda às 7', { action: 'alarm', hour: 7, minute: 0, text: 'Acordar' }],
+  ['me acorda às 7 e meia', { action: 'alarm', hour: 7, minute: 30, text: 'Acordar' }],
+  ['coloca um timer de 10 minutos', { action: 'timer', number: 600 }],
+  ['temporizador de duas horas', { action: 'timer', number: 7200 }],
+  ['timer de trinta segundos', { action: 'timer', number: 30 }],
+  ['me lembra em 20 minutos de tirar o bolo do forno', { action: 'remindin', number: 1200, text: 'tirar o bolo do forno' }],
+  ['me lembra de alongar em uma hora', { action: 'remindin', number: 3600, text: 'alongar' }],
+  ['me lembra de ligar para a mãe às 5 da tarde', { action: 'remindat', hour: 17, minute: 0, text: 'ligar para a mãe' }],
+  ['me lembra às 21 de fechar a porta', { action: 'remindat', hour: 21, minute: 0, text: 'fechar a porta' }],
+  ['me lembra amanhã às 9 de pagar o aluguel', { action: 'remindat', hour: 9, minute: 0, text: 'pagar o aluguel' }],
+  ['pausa a música', { action: 'pause' }],
+  ['para a musica', { action: 'pause' }],
+  ['continua a música', { action: 'play' }],
+  ['toca a próxima música', { action: 'next' }],
+  ['pula essa musica', { action: 'next' }],
+  ['música anterior', { action: 'previous' }],
+  ['aumenta o volume', { action: 'louder' }],
+  ['diminui o som', { action: 'quieter' }],
+  ['volume em 40%', { action: 'volume', number: 40 }],
+  ['coloca o volume em 40 por cento', { action: 'volume', number: 40 }],
+  ['coloca no mudo', { action: 'volume', number: 0 }],
+  ['liga a lanterna', { action: 'torch', number: 1 }],
+  ['acende a lanterna', { action: 'torch', number: 1 }],
+  ['desliga a lanterna', { action: 'torch', number: 0 }],
+  ['apaga a lanterna', { action: 'torch', number: 0 }],
+  ['quanta bateria tem', { action: 'battery' }],
+  ['como está a bateria', { action: 'battery' }],
+  ['liga para +55 41 99999 0000', { action: 'call', text: '+5541999990000' }],
+  ['toca Evidências no Spotify', { action: 'playthis', text: 'Evidências' }],
+  ['resumo do dia', { action: 'brief', text: '' }],
+])('%s', (text, want) => expect(said(text)).toEqual(want));
+
+it.each([
   'open whatsapp and message Ravi, then call him back in the evening', 'turn on the lights', 'call me boss', 'call it a day', 'call Mom', 'set an alarm', 'remind me about the meeting', 'remind me to be kind',
   'set an alarm for 25', 'what is the time', 'how does a battery work', 'play a game with me', 'play chess', 'play', 'volume 400', 'set a timer for 0 seconds', '',
+  // Portuguese near-misses stay with the AI: no brightness action exists, names need contacts, longer sentences are Pilot/AI.
+  'liga a luz', 'aumenta o brilho', 'liga para a mãe', 'coloca um alarme', 'me lembra de ser gentil', 'que horas são', 'como funciona a bateria',
+  'toca um jogo comigo', 'toca xadrez', 'volume em 400', 'timer de zero segundos', 'abre o whatsapp e manda mensagem para o Ravi',
+  'desliga o celular', 'apaga a foto', 'para o carro', 'continua a história',
 ])('leaves "%s" to the AI', (text) => expect(said(text)).toBeNull());
 
 it('linked to the PC, the PC does them unless you say "on my phone"', () => {
   expect(said('open youtube', true)).toBeNull();
   expect(said('open youtube on my phone', true)).toEqual({ action: 'open', text: 'youtube' });
   expect(said('turn on the torch on my phone', true)).toEqual({ action: 'torch', number: 1 });
+  expect(said('abre o youtube', true)).toBeNull();
+  expect(said('abre o youtube no meu celular', true)).toEqual({ action: 'open', text: 'youtube' });
+  expect(said('liga a lanterna no meu celular', true)).toEqual({ action: 'torch', number: 1 });
 });
 
 it('reads clock times as the next moment they can mean', () => {

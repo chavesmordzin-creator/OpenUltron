@@ -32,6 +32,11 @@ class PilotRulesTest {
         assertTrue(PilotRules.risky("Comment", "", drafted = true)) // now it would publish
         assertTrue(PilotRules.enterIsSafe("Search settings", ""))
         assertFalse(PilotRules.enterIsSafe("Message", "com.chat:id/entry"))
+        for (l in listOf("Enviar", "Comprar agora", "Excluir conversa", "Permitir", "Pagar R$ 500", "Confirmar", "Teste grátis por 7 dias")) assertTrue(l, PilotRules.risky(l, ""))
+        for (l in listOf("Pesquisar", "Alarme", "Configurações", "Próximo", "Voltar")) assertFalse(l, PilotRules.risky(l, ""))
+        assertTrue(PilotRules.risky("Comentar", "", drafted = true))
+        assertTrue(PilotRules.enterIsSafe("Pesquisar nas configurações", ""))
+        assertFalse(PilotRules.enterIsSafe("Mensagem", "com.chat:id/entry"))
     }
 
     @Test fun typedTextMayRunOverSeveralLines() {
@@ -68,7 +73,9 @@ class PilotRulesTest {
             "com.google.android.apps.authenticator2", "com.x8bit.bitwarden", "com.google.android.permissioncontroller", "com.samsung.android.spay"))
             assertTrue(p, PilotRules.blocked(p))
         assertTrue(PilotRules.blocked("com.some.app", "My Bank"))
-        for (p in listOf("com.android.settings", "com.google.android.deskclock", "com.whatsapp", "com.android.vending", "com.google.android.youtube"))
+        for (p in listOf("com.mercadopago.wallet", "com.picpay", "com.itau", "com.bradesco", "br.com.bb.android", "br.gov.caixa.tem", "com.santander.app", "com.intermedium", "com.nu.production", "Mercado Pago", "Banco Inter"))
+            assertTrue(p, PilotRules.blocked(p))
+        for (p in listOf("com.android.settings", "com.google.android.deskclock", "com.whatsapp", "com.android.vending", "com.google.android.youtube", "com.example.international"))
             assertFalse(p, PilotRules.blocked(p))
     }
 
@@ -76,6 +83,9 @@ class PilotRulesTest {
         assertEquals("Your code is [hidden]", PilotRules.redact("Your code is 482 913"))
         assertEquals("Visa [hidden]", PilotRules.redact("Visa 4111 1111 1111 1111"))
         assertEquals("Meeting at 10:30, room 204", PilotRules.redact("Meeting at 10:30, room 204"))
+        assertEquals("Seu código é [hidden]", PilotRules.redact("Seu código é 482 913"))
+        assertTrue(PilotRules.secretField("Senha", ""))
+        assertTrue(PilotRules.secretField("Código de verificação", ""))
         assertFalse(PilotRules.typable("4111111111111111"))
         assertTrue(PilotRules.typable("I'll be there at 8"))
     }
@@ -109,6 +119,7 @@ class PilotRulesTest {
         fun app(said: String) = PilotRules.firstApp(said, apps)
         for (said in listOf("Open Instagram and open reels", "open instagram", "Please open Instagram, then go to reels", "launch Instagram app and like a post", "Instagram kholo aur reels dikhao", "Instagram खोलो")) assertEquals(said, "Instagram", app(said))
         assertEquals("YouTube Music", app("open YouTube Music and play a song"))
+        for (said in listOf("Abra o Instagram e abra os reels", "abre o instagram", "Por favor, abra o Instagram, depois vá aos reels")) assertEquals(said, "Instagram", app(said))
         for (said in listOf("open camera settings", "open the door", "like the post in Instagram", "open Instagrammer", "scroll down", "")) assertNull(said, app(said))
     }
 
