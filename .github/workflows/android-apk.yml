@@ -37,8 +37,9 @@ jobs:
       - name: Frontend
         working-directory: frontend
         run: |
-          npm ci
-          npm run build:tauri
+          npx -y npm@11.19.0 ci
+npx -y npm@11.19.0 run build:tauri
+          
 
       - name: APK debug arm64
         working-directory: android
